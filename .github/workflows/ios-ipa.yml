@@ -1,0 +1,54 @@
+name: ios-ipa
+
+# Builds an UNSIGNED PhoneBox.ipa for a real iPhone. Sideloadly / AltStore re-sign it with your own Apple ID.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ipa:
+    name: Unsigned iPhone .ipa
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate the Xcode project
+        working-directory: ios/PhoneBox
+        run: xcodegen generate
+
+      - name: Build for a real device, unsigned
+        working-directory: ios/PhoneBox
+        run: |
+          xcodebuild \
+            -project PhoneBox.xcodeproj \
+            -scheme PhoneBox \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package the .ipa
+        working-directory: ios/PhoneBox
+        run: |
+          set -eu
+          app="build/Build/Products/Release-iphoneos/PhoneBox.app"
+          test -f "$app/www/index.html"
+          rm -rf Payload PhoneBox.ipa
+          mkdir Payload
+          cp -R "$app" Payload/
+          zip -qry PhoneBox.ipa Payload
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: PhoneBox-ipa
+          path: ios/PhoneBox/PhoneBox.ipa
